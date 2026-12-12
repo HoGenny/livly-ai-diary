@@ -67,6 +67,7 @@ http://localhost:3000
 - 모델: Gemini `gemini-3.8-flash` (`@google/genai` Interactions API, `DIARY_MODEL` 환경 변수로 변경 가능), 라이브 시연 속도를 위해 thinking `low`, `store: false`
 - `GEMINI_API_KEY`가 없거나 호출이 실패하면 규칙 기반 일지(`src/lib/localDiary.ts`)로 대신 쓰고, 화면에 이유를 짧게 보여 준다
 - 반복 방지는 프롬프트 규칙(어제와 같은 문장으로 시작 금지)으로 처리
+- 프롬프트 튜닝 기록(같은 돌봄 기록에 성격만 바꾼 v1/v2 비교): [docs/prompt-tuning.md](docs/prompt-tuning.md)
 
 ## 배포
 

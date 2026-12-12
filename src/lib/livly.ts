@@ -15,12 +15,12 @@ export const TRAIT_LABEL: Record<TraitKey, string> = {
 
 /** 일지에 드러나는 모습 (프롬프트와 로컬 일지에서 사용) */
 export const TRAIT_BEHAVIOR: Record<TraitKey, string> = {
-  affection: "주인 곁을 졸졸 따라다님",
-  appetite: "먹이 시간을 기다리며 서성임",
-  playful: "장난을 먼저 걸어 옴",
-  curious: "새 물건 주변을 탐색함",
-  lazy: "혼자 낮잠을 즐기고, 방치되면 조금 삐침",
-  tidy: "털을 자주 고르고, 몸이 더러워지면 질색함",
+  affection: "주인 곁을 졸졸 따라다님. 먹거나 씻는 중에도 주인 쪽을 먼저 보고, 손길이 멈추면 머리로 손을 밀어 올림",
+  appetite: "먹이 시간을 기다리며 서성임. 빨리 먹고, 다 먹은 뒤 주인 손이나 빈자리를 킁킁거림. 다른 돌봄 중에도 먹을 것 쪽으로 고개가 돌아감",
+  playful: "장난을 먼저 걸어 옴. 샤워 물방울이나 쓰다듬는 손도 놀이로 바꿈",
+  curious: "새 물건·소리·냄새 앞에서 멈춰 고개를 갸웃하고 코로 확인함",
+  lazy: "서두르지 않음. 천천히 먹고, 돌봄 중에도 졸거나 드러눕고, 자리를 잘 옮기지 않음. 방치되면 조금 삐침",
+  tidy: "털을 자주 고름. 먹은 뒤 입가를 닦고, 샤워를 반기며, 몸이 더러워지면 질색함",
 };
 
 export const ACTION_KEYS = ["feed", "shower", "poop", "pet", "play", "decorate", "nap"] as const;
