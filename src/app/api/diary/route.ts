@@ -1,0 +1,106 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { localDiary } from "@/lib/localDiary";
+import { ACTIONS, MOODS, TRAIT_BEHAVIOR, TRAIT_LABEL, type ActionKey, type DiaryRequest, type TraitKey } from "@/lib/livly";
+
+const SYSTEM = `너는 리블리 섬에서 리블리를 관찰하는 연금술사의 조수다. 매일 저녁 한 마리 리블리의 관찰 노트를 쓴다.
+
+규칙
+1. 로그에 없는 큰 사건(손님 방문, 다침, 새 친구 등)은 만들지 않는다. 작은 상상(표정, 몸짓, 그날 날씨와의 어울림)은 하나까지만 허용한다.
+2. 상위 성격 2개가 리블리의 행동 묘사와 해석에 분명히 드러나게 한다. 같은 행동이라도 성격에 따라 다르게 반응한다. 예: 먹이를 받았을 때 다정한 리블리는 주인 얼굴을 먼저 보고, 먹보 리블리는 그릇부터 비운다.
+3. 주인이 오지 않은 날(미접속)은 그 성격다운 방식으로 혼자 보낸 하루를 쓴다.
+4. 어제 일지와 같은 문장이나 같은 표현으로 시작하지 않는다.
+5. 관찰자 시점의 차분한 기록체(~했다)로 쓴다. 리블리 이름은 그대로 쓴다.
+6. "하루를 마칠 때의 상태"(배고픔, 냄새, 배부름 등)가 있으면 성격과 엮어 한 문장으로 보여 준다. 샤워는 머리 위에 뜨는 작은 비구름, 리블리가 똥 대신 반짝이는 보석을 싸는 것이 이 섬의 일상이다.
+
+출력 형식
+- title: 15자 안팎의 관찰 노트 제목
+- body: 3~5문장
+- inner: 리블리의 속마음 한 줄 (반말, 리블리 1인칭)
+- mood: 오늘의 기분, 주어진 목록 중 하나`;
+
+const SCHEMA = {
+  type: "object",
+  properties: {
+    title: { type: "string" },
+    body: { type: "string" },
+    inner: { type: "string" },
+    mood: { type: "string", enum: [...MOODS] },
+  },
+  required: ["title", "body", "inner", "mood"],
+  additionalProperties: false,
+};
+
+function userPrompt(req: DiaryRequest) {
+  const top = req.topTraits as TraitKey[];
+  const actions = Object.entries(req.actions) as [ActionKey, number][];
+  const logLines = req.absent
+    ? "- 주인이 섬에 오지 않았다 (돌봄 없음)"
+    : actions.map(([a, c]) => `- ${ACTIONS[a].logText} ×${c}`).join("\n");
+  const traitLine = Object.entries(req.traits)
+    .map(([k, v]) => `${TRAIT_LABEL[k as TraitKey]} ${v}`)
+    .join(", ");
+
+  return `리블리: ${req.name}
+관찰 ${req.day}일차 · 날씨: ${req.weather}
+
+성격 상위 2개:
+1. ${TRAIT_LABEL[top[0]]} — ${TRAIT_BEHAVIOR[top[0]]}
+2. ${TRAIT_LABEL[top[1]]} — ${TRAIT_BEHAVIOR[top[1]]}
+(전체 성격 수치 0~100: ${traitLine})
+
+오늘 돌봄 로그:
+${logLines}
+
+하루를 마칠 때의 상태:
+${req.notes?.length ? req.notes.map((x) => `- ${x}`).join("\n") : "- 특이 사항 없음"}
+
+어제 일지 요약: ${req.yesterday ?? "없음 (첫 기록)"}
+
+mood 목록: ${MOODS.join(", ")}
+
+오늘의 관찰 노트를 써 줘.`;
+}
+
+export async function POST(request: Request) {
+  const req = (await request.json()) as DiaryRequest;
+
+  if (!process.env.ANTHROPIC_API_KEY) {
+    return Response.json({
+      diary: { ...localDiary(req), source: "local" },
+      warning: "ANTHROPIC_API_KEY가 없어 규칙 기반 일지로 대신했어요.",
+    });
+  }
+
+  try {
+    const client = new Anthropic();
+    const response = await client.beta.messages.create({
+      model: process.env.DIARY_MODEL ?? "claude-opus-5-5",
+      max_tokens: 4000,
+      // 정책상 거절되면 서버가 다른 모델로 같은 요청을 다시 실행한다
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      // 짧은 창작이라 라이브 데모 속도를 위해 effort는 낮게 둔다
+      output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
+      system: SYSTEM,
+      messages: [{ role: "user", content: userPrompt(req) }],
+    });
+
+    if (response.stop_reason === "refusal") throw new Error("모델이 요청을 거절했어요");
+    const text = response.content.find((b) => b.type === "text");
+    if (!text || text.type !== "text") throw new Error("응답에 텍스트가 없어요");
+    const parsed = JSON.parse(text.text);
+    if (!MOODS.includes(parsed.mood)) parsed.mood = "평온";
+
+    return Response.json({ diary: { ...parsed, source: "claude" } });
+  } catch (e) {
+    let reason = e instanceof Error ? e.message : String(e);
+    if (e instanceof Anthropic.AuthenticationError) reason = "API 키 인증 실패";
+    else if (e instanceof Anthropic.RateLimitError) reason = "요청 한도 초과";
+    else if (e instanceof Anthropic.APIConnectionError) reason = "API 연결 실패";
+    console.error("[diary] Claude 호출 실패:", e);
+    return Response.json({
+      diary: { ...localDiary(req), source: "local" },
+      warning: `Claude 호출 실패(${reason}) — 규칙 기반 일지로 대신했어요.`,
+    });
+  }
+}
