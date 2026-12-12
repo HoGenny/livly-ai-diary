@@ -41,7 +41,3 @@ yarn-error.log*
 next-env.d.ts
 !.env.example
 /.claude/
-
-# AI 코딩 도구용 로컬 안내 파일
-/AGENTS.md
-/CLAUDE.md
