@@ -2,7 +2,7 @@ import { ApiError, GoogleGenAI } from "@google/genai";
 import { localDiary } from "@/lib/localDiary";
 import { ACTIONS, MOODS, TRAIT_BEHAVIOR, TRAIT_LABEL, type ActionKey, type DiaryRequest, type TraitKey } from "@/lib/livly";
 
-// 프롬프트 v2 (튜닝 기록: docs/prompt-tuning.md)
+// 프롬프트 v3 (튜닝 기록: docs/prompt-tuning.md)
 const SYSTEM = `너는 리블리 섬에서 리블리를 관찰하는 연금술사의 조수다. 매일 저녁 한 마리 리블리의 관찰 노트를 쓴다.
 이 노트의 목적은 같은 돌봄을 받아도 성격이 다르면 전혀 다른 하루가 된다는 것을 보여 주는 것이다.
 
@@ -16,6 +16,8 @@ const SYSTEM = `너는 리블리 섬에서 리블리를 관찰하는 연금술�
 7. 주인이 오지 않은 날(미접속)은 그 성격다운 방식으로 혼자 보낸 하루를 쓴다.
 8. 어제 일지와 같은 문장이나 같은 표현으로 시작하지 않는다.
 9. 관찰자 시점의 차분한 기록체(~했다)로 쓴다. 리블리 이름은 그대로 쓴다.
+10. 횟수: 먹이 마릿수나 돌봄 횟수를 숫자로 쓸 때는 로그의 숫자와 정확히 같아야 한다. 확실하지 않으면 숫자를 쓰지 않는다.
+11. "오늘의 관찰 초점"을 따른다. 그 장면을 가장 자세히 쓰고, 첫 문장은 지정된 방식으로 시작한다.
 
 섬의 일상 (배경 지식일 뿐, 이 문구를 그대로 옮겨 쓰지 말 것)
 - 샤워를 하면 리블리 머리 위에 작은 비구름이 떠서 비를 뿌린다.
@@ -40,7 +42,44 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
-function userPrompt(req: DiaryRequest) {
+
+/** 같은 입력이라도 매번 다른 장면·시작으로 쓰게 하는 관찰 초점 (호출마다 무작위) */
+const SCENE_FOCUS: Partial<Record<ActionKey, string[]>> = {
+  feed: ["먹이를 받기 직전의 기다림", "먹는 동안 입과 앞발의 움직임", "다 먹은 직후의 행동"],
+  shower: ["비구름 아래에서 젖어 가는 털", "샤워가 끝나고 몸을 말리는 동작"],
+  poop: ["보석을 싼 직후의 표정과 자세"],
+  pet: ["손이 닿기 직전의 반응", "손길이 멈췄을 때의 반응"],
+  play: ["놀이를 시작하는 순간"],
+  decorate: ["새로 놓인 꽃 앞에서의 반응"],
+  nap: ["잠들기 직전의 자리 고르기"],
+};
+const OPENINGS = [
+  "리블리의 몸 한 부분(귀, 꼬리, 앞발, 코 중 하나)의 움직임으로 시작",
+  "소리나 냄새 같은 감각으로 시작",
+  "섬의 사물(풀잎, 화단, 나무 그늘, 우편함 중 하나)로 시작",
+  "날씨나 빛으로 시작",
+  "리블리가 있던 자리로 시작",
+];
+const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
+
+function focusLine(req: DiaryRequest) {
+  const done = (Object.keys(req.actions) as ActionKey[]).filter((a) => SCENE_FOCUS[a]);
+  const scene = req.absent || !done.length ? "주인을 기다리며 혼자 보낸 시간" : pick(SCENE_FOCUS[pick(done)]!);
+  return `오늘의 관찰 초점: ${scene} / 첫 문장: ${pick(OPENINGS)}`;
+}
+
+const KO_NUM: Record<string, number> = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8 };
+
+/** 본문의 "N 마리"가 먹이 횟수와 다르면 그 숫자를 돌려준다 (먹이는 1회 = 1마리) */
+function feedCountMismatch(body: string, feed: number): number | null {
+  for (const m of body.matchAll(/(\d+|한|두|세|네|다섯|여섯|일곱|여덟)\s*마리/g)) {
+    const n = /\d/.test(m[1]) ? Number(m[1]) : KO_NUM[m[1]];
+    if (n !== feed) return n;
+  }
+  return null;
+}
+
+function userPrompt(req: DiaryRequest, focus: string) {
   const top = req.topTraits as TraitKey[];
   const actions = Object.entries(req.actions) as [ActionKey, number][];
   const logLines = req.absent
@@ -66,6 +105,8 @@ ${req.notes?.length ? req.notes.map((x) => `- ${x}`).join("\n") : "- 특이 사�
 
 어제 일지 요약: ${req.yesterday ?? "없음 (첫 기록)"}
 
+${focus}
+
 mood 목록: ${MOODS.join(", ")}
 
 오늘의 관찰 노트를 써 줘.`;
@@ -83,22 +124,34 @@ export async function POST(request: Request) {
 
   try {
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-    const interaction = await ai.interactions.create({
-      model: process.env.DIARY_MODEL ?? "gemini-3.8-flash",
-      system_instruction: SYSTEM,
-      input: userPrompt(req),
-      // 일지는 한 번 쓰고 끝나므로 서버에 대화를 남기지 않는다
-      store: false,
-      // 짧은 창작이라 라이브 데모 속도를 위해 생각은 짧게
-      generation_config: { thinking_level: "low", max_output_tokens: 2000 },
-      response_format: { type: "text", mime_type: "application/json", schema: SCHEMA },
-    });
+    const feed = req.absent ? 0 : (req.actions.feed ?? 0);
+    const focus = focusLine(req);
+    let correction = "";
+    let parsed: { title: string; body: string; inner: string; mood: string } | null = null;
 
-    const text = interaction.output_text;
-    if (!text) throw new Error(`응답에 텍스트가 없어요 (${interaction.status})`);
-    const parsed = JSON.parse(text);
-    if (typeof parsed.title !== "string" || typeof parsed.body !== "string") throw new Error("응답 형식이 달라요");
-    if (!MOODS.includes(parsed.mood)) parsed.mood = "평온";
+    // 먹이 마릿수가 로그와 다르면 한 번 더 쓰게 한다 (최대 2회 호출)
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const interaction = await ai.interactions.create({
+        model: process.env.DIARY_MODEL ?? "gemini-3.8-flash",
+        system_instruction: SYSTEM,
+        input: userPrompt(req, focus) + correction,
+        // 일지는 한 번 쓰고 끝나므로 서버에 대화를 남기지 않는다
+        store: false,
+        // 짧은 창작이라 라이브 데모 속도를 위해 생각은 짧게
+        generation_config: { thinking_level: "low", max_output_tokens: 2000 },
+        response_format: { type: "text", mime_type: "application/json", schema: SCHEMA },
+      });
+      const text = interaction.output_text;
+      if (!text) throw new Error(`응답에 텍스트가 없어요 (${interaction.status})`);
+      parsed = JSON.parse(text);
+      if (typeof parsed?.title !== "string" || typeof parsed.body !== "string") throw new Error("응답 형식이 달라요");
+      const wrong = feedCountMismatch(parsed.body, feed);
+      if (wrong === null) break;
+      correction = `\n\n주의: 방금 쓴 노트는 먹이를 ${wrong}마리로 적었지만 로그는 ${feed}마리다. 숫자를 바로잡아 다시 써 줘.`;
+      if (attempt === 1) parsed.body = parsed.body.replace(/(\d+|한|두|세|네|다섯|여섯|일곱|여덟)\s*마리/g, "몇 마리");
+    }
+    if (!parsed) throw new Error("응답이 없어요");
+    if (!MOODS.includes(parsed.mood as (typeof MOODS)[number])) parsed.mood = "평온";
 
     return Response.json({ diary: { ...parsed, source: "ai" } });
   } catch (e) {
