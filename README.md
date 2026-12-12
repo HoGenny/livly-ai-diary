@@ -6,7 +6,7 @@
 
 ```bash
 npm install
-cp .env.example .env.local   # ANTHROPIC_API_KEY 입력 (없어도 동작함)
+cp .env.example .env.local   # GEMINI_API_KEY 입력 (없어도 동작함)
 npm run dev
 ```
 
@@ -62,13 +62,13 @@ http://localhost:3000
 
 ## 일지 생성 (`src/app/api/diary/route.ts`)
 
-- 입력: 성격 상위 2개 축, 오늘 로그(횟수), 날씨, 어제 일지 한 줄 요약
+- 입력: 성격 상위 2개 축, 오늘 로그(횟수), 하루를 마칠 때의 상태(포만도·냄새), 날씨, 어제 일지 한 줄 요약
 - 출력: `{title, body, inner, mood}` — JSON 스키마로 출력 형식을 강제
-- 모델: `claude-opus-5-5` (`DIARY_MODEL` 환경 변수로 변경 가능), 라이브 시연 속도를 위해 effort `low`
-- 정책 거절 시 서버 측 fallback(`fallbacks: "default"`)이 다른 모델로 다시 실행
-- 참고: 기획서의 temperature 0.8은 이 모델에서 지원하지 않아(400 에러) 빼고, 반복 방지는 프롬프트 규칙(어제와 같은 문장으로 시작 금지)으로 처리
+- 모델: Gemini `gemini-3.8-flash` (`@google/genai` Interactions API, `DIARY_MODEL` 환경 변수로 변경 가능), 라이브 시연 속도를 위해 thinking `low`, `store: false`
+- `GEMINI_API_KEY`가 없거나 호출이 실패하면 규칙 기반 일지(`src/lib/localDiary.ts`)로 대신 쓰고, 화면에 이유를 짧게 보여 준다
+- 반복 방지는 프롬프트 규칙(어제와 같은 문장으로 시작 금지)으로 처리
 
 ## 배포
 
-Vercel에 푸시하고 Environment Variables에 `ANTHROPIC_API_KEY`를 넣으면 된다.
+Vercel에 푸시하고 Environment Variables에 `GEMINI_API_KEY`를 넣으면 된다.
 

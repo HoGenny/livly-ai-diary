@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { ApiError, GoogleGenAI } from "@google/genai";
 import { localDiary } from "@/lib/localDiary";
 import { ACTIONS, MOODS, TRAIT_BEHAVIOR, TRAIT_LABEL, type ActionKey, type DiaryRequest, type TraitKey } from "@/lib/livly";
 
@@ -64,43 +64,44 @@ mood 목록: ${MOODS.join(", ")}
 export async function POST(request: Request) {
   const req = (await request.json()) as DiaryRequest;
 
-  if (!process.env.ANTHROPIC_API_KEY) {
+  if (!process.env.GEMINI_API_KEY) {
     return Response.json({
       diary: { ...localDiary(req), source: "local" },
-      warning: "ANTHROPIC_API_KEY가 없어 규칙 기반 일지로 대신했어요.",
+      warning: "GEMINI_API_KEY가 없어 규칙 기반 일지로 대신했어요.",
     });
   }
 
   try {
-    const client = new Anthropic();
-    const response = await client.beta.messages.create({
-      model: process.env.DIARY_MODEL ?? "claude-opus-5-5",
-      max_tokens: 4000,
-      // 정책상 거절되면 서버가 다른 모델로 같은 요청을 다시 실행한다
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      // 짧은 창작이라 라이브 데모 속도를 위해 effort는 낮게 둔다
-      output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
-      system: SYSTEM,
-      messages: [{ role: "user", content: userPrompt(req) }],
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+    const interaction = await ai.interactions.create({
+      model: process.env.DIARY_MODEL ?? "gemini-3.8-flash",
+      system_instruction: SYSTEM,
+      input: userPrompt(req),
+      // 일지는 한 번 쓰고 끝나므로 서버에 대화를 남기지 않는다
+      store: false,
+      // 짧은 창작이라 라이브 데모 속도를 위해 생각은 짧게
+      generation_config: { thinking_level: "low", max_output_tokens: 2000 },
+      response_format: { type: "text", mime_type: "application/json", schema: SCHEMA },
     });
 
-    if (response.stop_reason === "refusal") throw new Error("모델이 요청을 거절했어요");
-    const text = response.content.find((b) => b.type === "text");
-    if (!text || text.type !== "text") throw new Error("응답에 텍스트가 없어요");
-    const parsed = JSON.parse(text.text);
+    const text = interaction.output_text;
+    if (!text) throw new Error(`응답에 텍스트가 없어요 (${interaction.status})`);
+    const parsed = JSON.parse(text);
+    if (typeof parsed.title !== "string" || typeof parsed.body !== "string") throw new Error("응답 형식이 달라요");
     if (!MOODS.includes(parsed.mood)) parsed.mood = "평온";
 
-    return Response.json({ diary: { ...parsed, source: "claude" } });
+    return Response.json({ diary: { ...parsed, source: "ai" } });
   } catch (e) {
     let reason = e instanceof Error ? e.message : String(e);
-    if (e instanceof Anthropic.AuthenticationError) reason = "API 키 인증 실패";
-    else if (e instanceof Anthropic.RateLimitError) reason = "요청 한도 초과";
-    else if (e instanceof Anthropic.APIConnectionError) reason = "API 연결 실패";
-    console.error("[diary] Claude 호출 실패:", e);
+    if (e instanceof ApiError) {
+      if (e.status === 400 || e.status === 401 || e.status === 403) reason = `API 키 또는 요청 오류 ${e.status}`;
+      else if (e.status === 429) reason = "요청 한도 초과";
+      else reason = `API 오류 ${e.status}`;
+    }
+    console.error("[diary] Gemini 호출 실패:", e);
     return Response.json({
       diary: { ...localDiary(req), source: "local" },
-      warning: `Claude 호출 실패(${reason}) — 규칙 기반 일지로 대신했어요.`,
+      warning: `Gemini 호출 실패(${reason}) — 규칙 기반 일지로 대신했어요.`,
     });
   }
 }

@@ -71,7 +71,7 @@ export type Diary = {
   inner: string;
   mood: Mood;
   topTraits: TraitKey[];
-  source: "seed" | "claude" | "local";
+  source: "seed" | "ai" | "local";
 };
 
 export type Livly = {

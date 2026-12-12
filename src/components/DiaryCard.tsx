@@ -3,7 +3,7 @@ import { MOOD_EMOJI, TRAIT_LABEL, type Diary, type Livly } from "@/lib/livly";
 
 const SOURCE_LABEL: Record<Diary["source"], string> = {
   seed: "미리 생성",
-  claude: "AI 생성",
+  ai: "AI 생성",
   local: "규칙 기반",
 };
 
