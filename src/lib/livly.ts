@@ -61,6 +61,18 @@ export const MOOD_EMOJI: Record<Mood, string> = {
   삐침: "💢",
 };
 
+/** 기분을 높낮이(1 낮음 ~ 5 높음)로 옮긴 값. 성격 리포트의 일차별 기분 그래프에 쓴다. */
+export const MOOD_LEVEL: Record<Mood, number> = {
+  신남: 5,
+  행복: 4,
+  평온: 3,
+  궁금: 3,
+  나른함: 2,
+  배고픔: 2,
+  시무룩: 1,
+  삐침: 1,
+};
+
 export type CareLog = { day: number; action: ActionKey; at: number };
 
 export type Diary = {
@@ -161,6 +173,41 @@ export function computeTraits(base: Traits, logs: CareLog[], day: number): Trait
 }
 
 /** 지금 이 돌봄을 할 수 있는지 (안 되면 이유) */
+export type MoodPoint = {
+  day: number;
+  mood: Mood;
+  level: number;
+  /** 돌봄이 하나도 없던 날 */
+  absent: boolean;
+  /** 그날 하루 동안 가장 많이 오른 성격 (오른 게 없으면 null) */
+  rise: { trait: TraitKey; delta: number } | null;
+};
+
+/** 일지에 적힌 기분과, 그날 하루가 성격에 남긴 변화를 일차별로 묶는다. */
+export function moodHistory(livly: Pick<Livly, "baseTraits" | "logs" | "diaries">): MoodPoint[] {
+  // d일을 마친 뒤의 성격 (그날 돌봄 + 하루 마감 때의 상태 반영)
+  const traitsAfter = (d: number) =>
+    d < 1 ? livly.baseTraits : computeTraits(livly.baseTraits, livly.logs.filter((l) => l.day <= d), d + 1);
+  return [...livly.diaries]
+    .sort((x, y) => x.day - y.day)
+    .map((diary) => {
+      const before = traitsAfter(diary.day - 1);
+      const after = traitsAfter(diary.day);
+      let rise: MoodPoint["rise"] = null;
+      for (const k of TRAIT_KEYS) {
+        const delta = after[k] - before[k];
+        if (delta > 0 && (!rise || delta > rise.delta)) rise = { trait: k, delta };
+      }
+      return {
+        day: diary.day,
+        mood: diary.mood,
+        level: MOOD_LEVEL[diary.mood] ?? 3,
+        absent: !livly.logs.some((l) => l.day === diary.day),
+        rise,
+      };
+    });
+}
+
 export function careBlock(action: ActionKey, s: Pick<Status, "satiety" | "smell">): string | null {
   if (action === "feed" && s.satiety >= 100) return "배가 불러서 더는 못 먹어요";
   if (action === "poop" && s.satiety < 20) return "지금은 나올 게 없어요… 먹이를 먼저 주세요";

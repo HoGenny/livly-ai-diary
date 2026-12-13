@@ -5,6 +5,7 @@ import { DiaryCard } from "./DiaryCard";
 import { IconBook, IconCare, IconClose, IconGrid, IconPaw, IconRadar, IconScale, IconScroll } from "./Icons";
 import { LivlyCharacter } from "./LivlyCharacter";
 import { HOME, Scene, clampToIsland, type Point, type Poop } from "./Scene";
+import { MoodChart } from "./MoodChart";
 import { TraitRadar } from "./TraitRadar";
 import {
   ACTION_KEYS,
@@ -569,6 +570,13 @@ function Report({ livly }: { livly: Livly }) {
         돌봄 1회마다 해당 성격 +3, 아무 돌봄 없이 하루를 넘기면 느긋함 +5·다정함 −2. 관찰일지는 가장 높은 두 성분의 말투로
         쓰여요.
       </p>
+      <section className="mt-4">
+        <h3 className="font-game text-sm text-[#4a3826]">기분 기록</h3>
+        <p className="mb-1 text-[11px] leading-4 text-[#a8906f]">
+          관찰일지에 적힌 그날의 기분이에요. 날짜 아래는 그날 가장 많이 오른 성격, 색칠한 날은 미접속.
+        </p>
+        <MoodChart livly={livly} color={livly.accent} />
+      </section>
     </div>
   );
 }
