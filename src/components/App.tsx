@@ -11,20 +11,26 @@ import {
   ACTION_KEYS,
   ACTIONS,
   BUBBLE,
+  PARK_GUESTS,
   TRAIT_KEYS,
   TRAIT_LABEL,
   computeStatus,
   computeTraits,
+  parkGemBonus,
+  parkMeetOf,
+  sharedTraits,
   topTraits,
   weatherForDay,
   type ActionKey,
   type Diary,
   type Livly,
   type Mood,
+  type ParkMeet,
 } from "@/lib/livly";
+import { josa } from "@/lib/localDiary";
 import { useHydrated, useLivly } from "@/lib/store";
 
-type Panel = null | "diary" | "compare" | "report" | "menu" | "livly";
+type Panel = null | "diary" | "compare" | "report" | "menu" | "livly" | "park";
 
 const WEATHER_EMOJI: Record<string, string> = {
   맑음: "☀️",
@@ -44,6 +50,7 @@ const MOOD_BY_ACTION: Record<ActionKey, Mood> = {
   play: "신남",
   decorate: "궁금",
   nap: "나른함",
+  park: "신남",
 };
 const DAILY_GOAL = 5; // HUD 링: 하루 돌봄 목표
 
@@ -131,13 +138,28 @@ function Game() {
     setTimeout(() => setToast((t) => (t === msg ? null : t)), 2000);
   };
 
-  const onCare = (action: ActionKey) => {
-    const blocked = care(action);
+  const onCare = (action: ActionKey, meet?: ParkMeet) => {
+    // 공원은 만날 친구를 고르는 화면을 먼저 연다 (하루 한 번)
+    if (action === "park" && !meet) {
+      if (parkMeetOf(livly.logs, livly.day)) showToast("공원은 하루에 한 번만 갈 수 있어요");
+      else setPanel("park");
+      return;
+    }
+    const blocked = care(action, meet);
     if (blocked) {
       showToast(blocked);
       return;
     }
     pop(ACTIONS[action].emoji);
+    if (meet) {
+      const n = meet.shared.length;
+      const who = `${meet.name}${josa(meet.name, "이랑", "랑")}`;
+      showToast(
+        n > 0
+          ? `${who} ${meet.shared.map((t) => TRAIT_LABEL[t]).join("·")}끼리 통했어요! 오늘 /똥 보석 +${n}`
+          : `${who}은 성격이 달라 조금 서먹했어요. (보석 보너스 없음)`,
+      );
+    }
     if (action === "shower") {
       setShower(true);
       setTimeout(() => setShower(false), 2600);
@@ -145,7 +167,10 @@ function Game() {
     if (action === "poop") {
       const id = ++popSeq.current;
       const spot = clampToIsland({ x: pos.x + (id % 2 ? 52 : -52), y: pos.y + 8 });
-      setPoopMap((m) => ({ ...m, [livly.id]: [...(m[livly.id] ?? []), { id, ...spot, gems: 1 + (id % 3) }] }));
+      // 공원에서 성격이 통한 친구를 만난 날은 보석이 더 나온다
+      const bonus = parkGemBonus(livly.logs, livly.day);
+      setPoopMap((m) => ({ ...m, [livly.id]: [...(m[livly.id] ?? []), { id, ...spot, gems: 1 + (id % 3) + bonus }] }));
+      if (bonus > 0) showToast(`공원에서 마음이 통한 덕분에 보석 +${bonus}!`);
     }
   };
 
@@ -166,7 +191,7 @@ function Game() {
   };
 
   // 한 줄에 4개만: 기본 돌봄(/먹이 /샤워 /똥 /쓰다듬기), 나머지는 ⋯ 로 바꿔 보기
-  const pillKeys: ActionKey[] = extraPills ? ["play", "decorate", "nap"] : ["feed", "shower", "poop", "pet"];
+  const pillKeys: ActionKey[] = extraPills ? ["play", "decorate", "nap", "park"] : ["feed", "shower", "poop", "pet"];
   const cmdPills = (
     <div className="flex items-center gap-1 px-2.5">
       {pillKeys.map((a) => (
@@ -402,6 +427,18 @@ function Game() {
           <LivlyPicker onPicked={() => setPanel(null)} />
         </Overlay>
       )}
+      {panel === "park" && (
+        <Overlay title="공원" onClose={() => setPanel(null)}>
+          <ParkView
+            me={livly}
+            others={Object.values(livlys).filter((l) => l.id !== livly.id)}
+            onMeet={(meet) => {
+              setPanel(null);
+              onCare("park", meet);
+            }}
+          />
+        </Overlay>
+      )}
       {panel === "menu" && (
         <Overlay title="메뉴" onClose={() => setPanel(null)}>
           <Menu onDone={() => setPanel(null)} />
@@ -608,6 +645,43 @@ function LivlyPicker({ onPicked }: { onPicked: () => void }) {
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** 공원: 오늘 놀러 온 리블리 중 하나를 골라 만난다. 상위 성격이 겹칠수록 그날 /똥 보석이 늘어난다. */
+function ParkView({ me, others, onMeet }: { me: Livly; others: Livly[]; onMeet: (meet: ParkMeet) => void }) {
+  const myTop = topTraits(computeTraits(me.baseTraits, me.logs, me.day));
+  const visitors: ParkMeet[] = [
+    ...others.map((l) => ({ id: l.id, name: l.name, color: l.color, accent: l.accent, top: topTraits(computeTraits(l.baseTraits, l.logs, l.day)) })),
+    ...PARK_GUESTS,
+  ].map((v) => ({ ...v, shared: sharedTraits(myTop, v.top) }));
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-xs leading-5 text-[#8a7559]">
+        {me.name}의 성격은 #{TRAIT_LABEL[myTop[0]]} #{TRAIT_LABEL[myTop[1]]}. 성격이 통하는 친구를 만나면 오늘 /똥에서 보석이 더 나와요. 하루에
+        한 번만 갈 수 있어요.
+      </p>
+      <div className="grid grid-cols-2 gap-3">
+        {visitors.map((v) => (
+          <button key={v.id} onClick={() => onMeet(v)} className="rounded-2xl border-2 border-[#efe5d4] bg-white p-3 text-left transition active:scale-[0.98]">
+            <div className="thumb mx-auto flex h-20 w-full items-end justify-center overflow-hidden rounded-xl">
+              <LivlyCharacter artId={v.id} color={v.color} accent={v.accent} mood={v.shared.length ? "행복" : "평온"} size={76} bob={false} />
+            </div>
+            <p className="font-game mt-2 text-[#4a3826]">{v.name}</p>
+            <p className="flex flex-wrap gap-x-1 text-[11px]">
+              {v.top.map((t) => (
+                <span key={t} className={v.shared.includes(t) ? "font-bold text-[#f08a24]" : "text-[#a8906f]"}>
+                  #{TRAIT_LABEL[t]}
+                </span>
+              ))}
+            </p>
+            <p className={`mt-1 rounded-full px-2 py-0.5 text-center text-[11px] ${v.shared.length ? "bg-[#fff1d6] text-[#b0742a]" : "bg-[#f3f0ea] text-[#a8906f]"}`}>
+              {v.shared.length ? `성격 ${v.shared.length}개 통함 · 💎 +${v.shared.length}` : "통하는 성격 없음"}
+            </p>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

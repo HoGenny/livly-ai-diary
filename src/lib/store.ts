@@ -10,6 +10,7 @@ import {
   endOfDayNotes,
   countActions,
   isDiaryScene,
+  parkMeetOf,
   topTraits,
   weatherForDay,
   yesterdaySummary,
@@ -17,6 +18,7 @@ import {
   type Diary,
   type DiaryRequest,
   type DiaryScene,
+  type ParkMeet,
   type Livly,
 } from "./livly";
 import { seedLivlys } from "./seed";
@@ -30,7 +32,7 @@ type State = {
   setActive: (id: string) => void;
   gems: number;
   /** 돌봄 실행. 할 수 없으면 이유를 돌려준다 */
-  care: (action: ActionKey) => string | null;
+  care: (action: ActionKey, meet?: ParkMeet) => string | null;
   addGems: (n: number) => void;
   undo: () => void;
   endDay: () => Promise<Diary | null>;
@@ -48,15 +50,20 @@ export const useLivly = create<State>()(
 
       setActive: (id) => set({ activeId: id }),
 
-      care: (action) => {
+      care: (action, meet) => {
         const { livlys, activeId } = get();
         const l = livlys[activeId];
         const block = careBlock(action, computeStatus(l.baseTraits, l.logs, l.day));
         if (block) return block;
+        if (action === "park") {
+          if (parkMeetOf(l.logs, l.day)) return "공원은 하루에 한 번만 갈 수 있어요";
+          if (!meet) return "공원에서 만날 친구를 골라 주세요";
+        }
+        const log = action === "park" ? { day: l.day, action, at: Date.now(), meet } : { day: l.day, action, at: Date.now() };
         set({
           livlys: {
             ...livlys,
-            [activeId]: { ...l, logs: [...l.logs, { day: l.day, action, at: Date.now() }] },
+            [activeId]: { ...l, logs: [...l.logs, log] },
           },
         });
         return null;
@@ -83,6 +90,7 @@ export const useLivly = create<State>()(
         const top = topTraits(traits);
         const now = computeStatus(l.baseTraits, l.logs, l.day);
         const notes = endOfDayNotes(now.satiety, now.smell, absent).map((x) => x.note);
+        const met = parkMeetOf(l.logs, l.day);
         const req: DiaryRequest = {
           name: l.name,
           day: l.day,
@@ -93,6 +101,7 @@ export const useLivly = create<State>()(
           absent,
           yesterday: yesterdaySummary(l.diaries),
           notes,
+          park: met ? { name: met.name, top: met.top, shared: met.shared } : null,
         };
 
         set({ generating: true, lastError: null });
@@ -112,6 +121,7 @@ export const useLivly = create<State>()(
             topTraits: top,
             scene,
             sceneCount: scene && scene !== "alone" ? req.actions[scene] : undefined,
+            friend: met ? { name: met.name, color: met.color, accent: met.accent, shared: met.shared.length } : undefined,
           };
           const cur = get().livlys[activeId];
           set({

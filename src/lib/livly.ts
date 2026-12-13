@@ -23,7 +23,7 @@ export const TRAIT_BEHAVIOR: Record<TraitKey, string> = {
   tidy: "털을 자주 고름. 먹은 뒤 입가를 닦고, 샤워를 반기며, 몸이 더러워지면 질색함",
 };
 
-export const ACTION_KEYS = ["feed", "shower", "poop", "pet", "play", "decorate", "nap"] as const;
+export const ACTION_KEYS = ["feed", "shower", "poop", "pet", "play", "decorate", "nap", "park"] as const;
 export type ActionKey = (typeof ACTION_KEYS)[number];
 
 export type ActionDef = {
@@ -45,6 +45,7 @@ export const ACTIONS: Record<ActionKey, ActionDef> = {
   play: { label: "놀아주기", emoji: "🧶", trait: "playful", logText: "주인과 공놀이를 함", exp: 6, satiety: -5, smell: 5 },
   decorate: { label: "섬 꾸미기", emoji: "🌷", trait: "curious", logText: "섬에 새 아이템이 놓임", exp: 4, satiety: 0, smell: 0 },
   nap: { label: "재우기", emoji: "🌙", trait: "lazy", logText: "주인이 자장가를 불러 재워 줌", exp: 4, satiety: -5, smell: 0 },
+  park: { label: "공원", emoji: "🌳", trait: "curious", logText: "공원에 가서 다른 리블리를 만남", exp: 6, satiety: -5, smell: 5 },
 };
 
 export const MOODS = ["신남", "행복", "평온", "나른함", "궁금", "배고픔", "시무룩", "삐침"] as const;
@@ -73,7 +74,32 @@ export const MOOD_LEVEL: Record<Mood, number> = {
   삐침: 1,
 };
 
-export type CareLog = { day: number; action: ActionKey; at: number };
+/** 공원에서 만난 리블리. shared는 두 리블리의 상위 성격 2개 중 겹치는 것. */
+export type ParkMeet = { id: string; name: string; color: string; accent: string; top: TraitKey[]; shared: TraitKey[] };
+
+export type CareLog = { day: number; action: ActionKey; at: number; /** 공원에 간 로그에만 있음 */ meet?: ParkMeet };
+
+/** 공원에 놀러 오는 손님 리블리 (성격이 정해져 있다) */
+export const PARK_GUESTS: Omit<ParkMeet, "shared">[] = [
+  { id: "dubu", name: "두부", color: "#fff1d6", accent: "#f2b866", top: ["affection", "appetite"] },
+  { id: "bori", name: "보리", color: "#ffe0b8", accent: "#f08a5d", top: ["playful", "curious"] },
+  { id: "haneul", name: "하늘", color: "#cfe3ff", accent: "#6fa2e8", top: ["lazy", "tidy"] },
+];
+
+/** 성격이 통하는 정도: 상위 성격 2개 중 겹치는 것 */
+export function sharedTraits(mine: TraitKey[], theirs: TraitKey[]): TraitKey[] {
+  return mine.filter((t) => theirs.includes(t));
+}
+
+/** 그날 공원에서 만난 리블리 (안 갔으면 null) */
+export function parkMeetOf(logs: CareLog[], day: number): ParkMeet | null {
+  return logs.find((l) => l.day === day && l.action === "park")?.meet ?? null;
+}
+
+/** 공원에서 성격이 통한 만큼 그날 /똥의 보석이 늘어난다 (겹치는 성격 1개당 +1) */
+export function parkGemBonus(logs: CareLog[], day: number): number {
+  return parkMeetOf(logs, day)?.shared.length ?? 0;
+}
 
 /** 그림일기의 중심 장면: 그날 한 돌봄 중 하나, 또는 혼자 보낸 날 */
 export type DiaryScene = ActionKey | "alone";
@@ -93,6 +119,8 @@ export type Diary = {
   scene?: DiaryScene;
   /** 그 장면의 돌봄을 그날 몇 번 했는지 (먹이 마릿수 그림에 쓴다) */
   sceneCount?: number;
+  /** 그날 공원에서 만난 리블리 (그림에 함께 그린다). shared는 통한 성격 수 */
+  friend?: { name: string; color: string; accent: string; shared: number };
 };
 
 export type Livly = {
@@ -268,5 +296,7 @@ export type DiaryRequest = {
   yesterday: string | null;
   /** 하루를 마칠 때의 상태 (포만도·냄새 등) */
   notes: string[];
+  /** 그날 공원에서 만난 리블리 (성격 키) */
+  park?: { name: string; top: string[]; shared: string[] } | null;
 };
 

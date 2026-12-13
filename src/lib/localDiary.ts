@@ -4,7 +4,7 @@ import { ACTIONS, TRAIT_LABEL, type ActionKey, type DiaryRequest, type DiaryScen
 const pick = <T,>(arr: T[], seed: number) => arr[Math.abs(seed) % arr.length];
 
 /** 받침 유무로 조사를 고른다: josa("모모", "은", "는") → "는" */
-function josa(word: string, withBatchim: string, without: string) {
+export function josa(word: string, withBatchim: string, without: string) {
   const code = word.charCodeAt(word.length - 1) - 0xac00;
   if (code < 0 || code > 11171) return without;
   return code % 28 === 0 ? without : withBatchim;
@@ -70,6 +70,14 @@ const ACTION_LINE: Record<ActionKey, Record<TraitKey, string>> = {
     curious: "새 물건 주변을 세 바퀴나 돌며 꼼꼼히 탐색했다.",
     lazy: "새 물건 그늘이 낮잠 자기 좋다는 것을 금방 알아냈다.",
     tidy: "새 물건 주변의 흙먼지부터 꼬리로 쓸어 냈다.",
+  },
+  park: {
+    affection: "공원에서 새 친구와 놀다가도 몇 번이나 주인 쪽을 돌아봤다.",
+    appetite: "공원에서 만난 친구의 입가에서 나는 냄새부터 킁킁거렸다.",
+    playful: "공원에서 만난 친구에게 먼저 달려가 꼬리잡기를 걸었다.",
+    curious: "공원에서 만난 친구의 주위를 빙 돌며 냄새를 꼼꼼히 확인했다.",
+    lazy: "공원에 가서도 친구 옆 그늘에 자리를 잡고 드러누웠다.",
+    tidy: "공원 흙길을 걷고 나서 발바닥부터 꼼꼼히 털었다.",
   },
   nap: {
     affection: "자장가를 듣다가 주인 소매 끝을 붙잡은 채 잠들었다.",

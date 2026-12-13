@@ -18,11 +18,13 @@ const SYSTEM = `너는 리블리 섬에서 리블리를 관찰하는 연금술�
 9. 관찰자 시점의 차분한 기록체(~했다)로 쓴다. 리블리 이름은 그대로 쓴다.
 10. 횟수: 먹이 마릿수나 돌봄 횟수를 숫자로 쓸 때는 로그의 숫자와 정확히 같아야 한다. 확실하지 않으면 숫자를 쓰지 않는다.
 11. "오늘의 관찰 초점"을 따른다. 그 장면을 가장 자세히 쓰고, 첫 문장은 지정된 방식으로 시작한다.
+12. 공원에서 다른 리블리를 만난 날은 그 리블리의 이름을 로그에 적힌 그대로 쓴다. 로그에 없는 다른 리블리는 등장시키지 않는다. 둘이 통했는지는 "통했다", "닮았다" 같은 말 대신 둘의 행동(같은 행동을 나란히 하거나, 각자 다른 행동을 함)으로 보여 준다.
 
 섬의 일상 (배경 지식일 뿐, 이 문구를 그대로 옮겨 쓰지 말 것)
 - 샤워를 하면 리블리 머리 위에 작은 비구름이 떠서 비를 뿌린다.
 - 리블리는 똥 대신 반짝이는 보석을 싼다.
 - 먹이는 무당벌레 같은 작은 곤충이다.
+- 공원은 여러 섬의 리블리가 모이는 곳이다.
 
 출력 형식
 - title: 오늘 있었던 구체적인 장면이나 물건이 들어간 12~18자 제목. "하루"라는 단어는 쓰지 않는다.
@@ -52,6 +54,7 @@ const SCENE_FOCUS: Partial<Record<ActionKey, string[]>> = {
   play: ["놀이를 시작하는 순간"],
   decorate: ["새로 놓인 꽃 앞에서의 반응"],
   nap: ["잠들기 직전의 자리 고르기"],
+  park: ["공원에서 다른 리블리와 마주친 순간", "공원에서 둘이 함께 보낸 시간"],
 };
 /** 미접속 날(돌봄 없음)의 관찰 초점: 하나로 고정하면 같은 리블리의 글 구조가 비슷해진다 */
 const ABSENT_FOCUS = [
@@ -73,7 +76,8 @@ const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
 /** 관찰 초점을 고른다. scene은 일지 카드의 그림(그림일기)에도 그대로 쓴다. */
 function pickFocus(req: DiaryRequest): { scene: DiaryScene; line: string } {
   const done = (Object.keys(req.actions) as ActionKey[]).filter((a) => SCENE_FOCUS[a]);
-  const action = req.absent || !done.length ? null : pick(done);
+  // 공원에 다녀온 날은 그 만남이 중심 장면이 되기 쉽게 한다 (10번 중 6번)
+  const action = req.absent || !done.length ? null : done.includes("park") && Math.random() < 0.6 ? "park" : pick(done);
   const focus = action ? pick(SCENE_FOCUS[action]!) : pick(ABSENT_FOCUS);
   return { scene: action ?? "alone", line: `오늘의 관찰 초점: ${focus} / 첫 문장: ${pick(OPENINGS)}` };
 }
@@ -89,12 +93,21 @@ function feedCountMismatch(body: string, feed: number): number | null {
   return null;
 }
 
+/** 공원에서 만난 리블리를 로그 한 줄로 옮긴다. 성격 이름 대신 행동 단서를 준다. */
+function parkLine(park: NonNullable<DiaryRequest["park"]>) {
+  const behavior = (keys: string[]) => keys.map((k) => TRAIT_BEHAVIOR[k as TraitKey]).filter(Boolean).join(" / ");
+  const who = `- 공원에 가서 다른 섬의 리블리 "${park.name}"을(를) 만남. ${park.name}의 행동 단서: ${behavior(park.top)}`;
+  return park.shared.length
+    ? `${who}\n  → 둘은 이 점이 닮아 잘 통했다: ${behavior(park.shared)} (둘이 같은 행동을 나란히 하는 장면으로 보여 줄 것)`
+    : `${who}\n  → 둘은 닮은 점이 없어 서먹했다 (각자 다른 행동을 하는 장면으로 보여 줄 것)`;
+}
+
 function userPrompt(req: DiaryRequest, focus: string) {
   const top = req.topTraits as TraitKey[];
   const actions = Object.entries(req.actions) as [ActionKey, number][];
   const logLines = req.absent
     ? "- 주인이 섬에 오지 않았다 (돌봄 없음)"
-    : actions.map(([a, c]) => `- ${ACTIONS[a].logText} ×${c}`).join("\n");
+    : actions.map(([a, c]) => (a === "park" && req.park ? parkLine(req.park) : `- ${ACTIONS[a].logText} ×${c}`)).join("\n");
   const traitLine = Object.entries(req.traits)
     .map(([k, v]) => `${TRAIT_LABEL[k as TraitKey]} ${v}`)
     .join(", ");

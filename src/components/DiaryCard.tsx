@@ -51,7 +51,15 @@ export function DiaryCard({
             <div className="absolute bottom-0 left-1/2 flex -translate-x-1/2">
               <LivlyCharacter artId={livly.id} color={livly.color} accent={livly.accent} mood={diary.mood} size={size} bob={false} />
             </div>
-            {diary.scene && <SceneProps scene={diary.scene} count={diary.sceneCount} />}
+            {/* 공원에서 만난 친구 (리블리 왼쪽 앞에 작게) */}
+            {diary.scene === "park" && diary.friend && (
+              <div className="absolute bottom-0 flex" style={{ left: "5%" }}>
+                <LivlyCharacter color={diary.friend.color} accent={diary.friend.accent} mood={diary.friend.shared ? "행복" : "평온"} size={size * 0.56} bob={false} />
+              </div>
+            )}
+            {diary.scene && (
+              <SceneProps scene={diary.scene} count={diary.scene === "park" ? (diary.friend?.shared ?? 0) : diary.sceneCount} />
+            )}
           </div>
           <div className="date-ribbon absolute right-3 top-0">
             <span className="text-[9px] tracking-widest">DAY</span>

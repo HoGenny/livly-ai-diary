@@ -17,6 +17,7 @@ const SCENE_LABEL: Record<DiaryScene, string> = {
   play: "공놀이를 하는 장면",
   decorate: "새 꽃이 놓인 장면",
   nap: "잠드는 장면",
+  park: "공원에서 다른 리블리를 만난 장면",
   alone: "혼자 기다리는 장면",
 };
 
@@ -185,6 +186,21 @@ function draw(scene: DiaryScene, count: number): ReactNode {
               Z
             </text>
           </g>
+        </>
+      );
+
+    case "park":
+      // 공원: 친구 리블리는 카드가 따로 그리고, 여기서는 나무와 (통한 만큼) 하트를 그린다
+      return (
+        <>
+          {shadow(248, 160, 16)}
+          <rect x="244" y="122" width="8" height="38" rx="3" fill="#b0855a" stroke="#7d5a38" strokeWidth="1" />
+          <circle cx="236" cy="112" r="15" fill="#9edb86" stroke="#5c9a4c" strokeWidth="1" />
+          <circle cx="258" cy="112" r="14" fill="#9edb86" stroke="#5c9a4c" strokeWidth="1" />
+          <circle cx="247" cy="98" r="17" fill="#b5e59a" stroke="#5c9a4c" strokeWidth="1" />
+          <circle cx="247" cy="110" r="13" fill="#b5e59a" />
+          {count >= 1 && heart(58, 72, 1.1, "#ff8fab")}
+          {count >= 2 && heart(74, 56, 0.8, "#ffb3c5")}
         </>
       );
 
