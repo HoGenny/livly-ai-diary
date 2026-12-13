@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type PointerEvent } from "react";
+import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { LivlyCharacter } from "./LivlyCharacter";
 import { fluffy } from "@/lib/fluffy";
 import type { ActionKey, Livly, Mood } from "@/lib/livly";
@@ -59,6 +59,57 @@ const SKY_CLOUDS: [number, number, number, number][] = [
   [250, 0.7, 95, -50],
   [330, 0.85, 80, -30],
 ];
+
+/** 글자 폭 어림값 (글꼴을 재기 전 첫 그림용). 한글은 1em, 나머지는 반 글자쯤 */
+function roughTextWidth(text: string, size: number) {
+  let em = 0;
+  for (const ch of text) em += /[\u1100-\u11ff\u3000-\u9fff\uac00-\ud7a3\uff00-\uffef…]/.test(ch) ? 1 : ch === " " ? 0.32 : 0.56;
+  return em * size;
+}
+
+/*
+ * 말풍선. SVG 도형과 글자로 직접 그린다.
+ * (foreignObject 안의 HTML은 iOS 사파리에서 바깥 <g>의 transform을 무시해
+ *  말풍선만 엉뚱한 자리에 그려졌다.)
+ * 원점은 꼬리 바로 위, 말풍선 아랫변의 가운데.
+ */
+function SpeechBubble({ x, y, text }: { x: number; y: number; text: string }) {
+  const textRef = useRef<SVGTextElement>(null);
+  const rectRef = useRef<SVGRectElement>(null);
+  const SIZE = 13;
+  const PAD = 14;
+  const rough = Math.ceil(roughTextWidth(text, SIZE)) + PAD * 2;
+
+  // 실제 글자 폭을 재서 상자 폭을 맞춘다 (웹 글꼴이 늦게 와도 다시 잰다)
+  useLayoutEffect(() => {
+    let alive = true;
+    const fit = () => {
+      const t = textRef.current;
+      const r = rectRef.current;
+      if (!alive || !t || !r) return;
+      const w = Math.ceil(t.getComputedTextLength()) + PAD * 2;
+      r.setAttribute("width", String(w));
+      r.setAttribute("x", String(-w / 2));
+    };
+    fit();
+    document.fonts?.ready.then(fit);
+    return () => {
+      alive = false;
+    };
+  });
+
+  return (
+    <g transform={`translate(${x} ${y})`} pointerEvents="none">
+      <g filter="url(#speechShadow)">
+        <rect ref={rectRef} x={-rough / 2} y={-32} width={rough} height={32} rx={12} fill="#fff" />
+        <path d="M-7 -0.5 L0 7 L7 -0.5 Z" fill="#fff" />
+      </g>
+      <text ref={textRef} x={0} y={-11.5} fontSize={SIZE} textAnchor="middle" fill="#4a2e14">
+        {text}
+      </text>
+    </g>
+  );
+}
 
 function Butterfly({ x, y, color, delay }: { x: number; y: number; color: string; delay: number }) {
   return (
@@ -221,6 +272,9 @@ export function Scene({ livly, mood, weather, bubble, pops, onPostBox, raised = 
             <stop offset="0" stopColor="#bfe9ff" stopOpacity="0.8" />
             <stop offset="1" stopColor="#bfe9ff" stopOpacity="0" />
           </radialGradient>
+          <filter id="speechShadow" x="-20%" y="-50%" width="140%" height="220%">
+            <feDropShadow dx="0" dy="2" stdDeviation="4" floodColor="#3c2814" floodOpacity="0.18" />
+          </filter>
           <filter id="blur6" x="-30%" y="-30%" width="160%" height="160%">
             <feGaussianBlur stdDeviation="6" />
           </filter>
@@ -393,13 +447,7 @@ export function Scene({ livly, mood, weather, bubble, pops, onPostBox, raised = 
         )}
 
         {/* 말풍선 */}
-        {!shower && (
-          <foreignObject x={at.x - 120} y={at.y - 194} width="240" height="64" pointerEvents="none">
-            <div className="flex h-full items-end justify-center">
-              <div className="speech">{shownBubble}</div>
-            </div>
-          </foreignObject>
-        )}
+        {!shower && <SpeechBubble x={at.x} y={at.y - 130} text={shownBubble} />}
         </g>
       </svg>
     </div>
