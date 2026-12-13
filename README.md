@@ -67,6 +67,7 @@ http://localhost:3000
 
 - 입력: 성격 상위 2개 축, 오늘 로그(횟수), 하루를 마칠 때의 상태(포만도·냄새), 날씨, 어제 일지 한 줄 요약
 - 출력: `{title, body, inner, mood}` — JSON 스키마로 출력 형식을 강제
+- 그림일기: 서버가 고른 관찰 초점의 돌봄(먹이·샤워·쓰다듬기 등, 미접속 날은 "혼자")을 `scene`으로 함께 돌려주고, 일지 카드가 그 장면의 소품(무당벌레, 비구름, 보석, 손, 공, 화분, 달, 빈 그릇)을 리블리 옆에 그린다. 소품은 모두 자체 SVG이고 이미지 생성 호출은 없다 (`src/components/DiaryPicture.tsx`)
 - 모델: Gemini `gemini-3.8-flash` (`@google/genai` Interactions API, `DIARY_MODEL` 환경 변수로 변경 가능), 라이브 시연 속도를 위해 thinking `low`, `store: false`
 - `GEMINI_API_KEY`가 없거나 호출이 실패하면 규칙 기반 일지(`src/lib/localDiary.ts`)로 대신 쓰고, 화면에 이유를 짧게 보여 준다
 - 프롬프트 v3: 성격 이름·추상어 없이 행동으로만 묘사, 상투 표현 금지, 장면 1~2개 집중

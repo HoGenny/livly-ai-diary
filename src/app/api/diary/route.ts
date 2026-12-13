@@ -1,6 +1,6 @@
 import { ApiError, GoogleGenAI } from "@google/genai";
 import { localDiary } from "@/lib/localDiary";
-import { ACTIONS, MOODS, TRAIT_BEHAVIOR, TRAIT_LABEL, type ActionKey, type DiaryRequest, type TraitKey } from "@/lib/livly";
+import { ACTIONS, MOODS, TRAIT_BEHAVIOR, TRAIT_LABEL, type ActionKey, type DiaryRequest, type DiaryScene, type TraitKey } from "@/lib/livly";
 
 // 프롬프트 v3 (튜닝 기록: docs/prompt-tuning.md)
 const SYSTEM = `너는 리블리 섬에서 리블리를 관찰하는 연금술사의 조수다. 매일 저녁 한 마리 리블리의 관찰 노트를 쓴다.
@@ -70,10 +70,12 @@ const OPENINGS = [
 ];
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
 
-function focusLine(req: DiaryRequest) {
+/** 관찰 초점을 고른다. scene은 일지 카드의 그림(그림일기)에도 그대로 쓴다. */
+function pickFocus(req: DiaryRequest): { scene: DiaryScene; line: string } {
   const done = (Object.keys(req.actions) as ActionKey[]).filter((a) => SCENE_FOCUS[a]);
-  const scene = req.absent || !done.length ? pick(ABSENT_FOCUS) : pick(SCENE_FOCUS[pick(done)]!);
-  return `오늘의 관찰 초점: ${scene} / 첫 문장: ${pick(OPENINGS)}`;
+  const action = req.absent || !done.length ? null : pick(done);
+  const focus = action ? pick(SCENE_FOCUS[action]!) : pick(ABSENT_FOCUS);
+  return { scene: action ?? "alone", line: `오늘의 관찰 초점: ${focus} / 첫 문장: ${pick(OPENINGS)}` };
 }
 
 const KO_NUM: Record<string, number> = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8 };
@@ -133,7 +135,7 @@ export async function POST(request: Request) {
   try {
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
     const feed = req.absent ? 0 : (req.actions.feed ?? 0);
-    const focus = focusLine(req);
+    const { scene, line: focus } = pickFocus(req);
     let correction = "";
     let parsed: { title: string; body: string; inner: string; mood: string } | null = null;
 
@@ -161,7 +163,7 @@ export async function POST(request: Request) {
     if (!parsed) throw new Error("응답이 없어요");
     if (!MOODS.includes(parsed.mood as (typeof MOODS)[number])) parsed.mood = "평온";
 
-    return Response.json({ diary: { ...parsed, source: "ai" } });
+    return Response.json({ diary: { ...parsed, scene, source: "ai" } });
   } catch (e) {
     let reason = e instanceof Error ? e.message : String(e);
     if (e instanceof ApiError) {

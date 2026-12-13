@@ -75,6 +75,11 @@ export const MOOD_LEVEL: Record<Mood, number> = {
 
 export type CareLog = { day: number; action: ActionKey; at: number };
 
+/** 그림일기의 중심 장면: 그날 한 돌봄 중 하나, 또는 혼자 보낸 날 */
+export type DiaryScene = ActionKey | "alone";
+export const isDiaryScene = (x: unknown): x is DiaryScene =>
+  x === "alone" || (ACTION_KEYS as readonly unknown[]).includes(x);
+
 export type Diary = {
   day: number;
   weather: string;
@@ -84,6 +89,10 @@ export type Diary = {
   mood: Mood;
   topTraits: TraitKey[];
   source: "seed" | "ai" | "local";
+  /** 카드 그림 칸에 그릴 장면 (없으면 리블리만 그린다) */
+  scene?: DiaryScene;
+  /** 그 장면의 돌봄을 그날 몇 번 했는지 (먹이 마릿수 그림에 쓴다) */
+  sceneCount?: number;
 };
 
 export type Livly = {

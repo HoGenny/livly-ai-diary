@@ -9,12 +9,14 @@ import {
   computeTraits,
   endOfDayNotes,
   countActions,
+  isDiaryScene,
   topTraits,
   weatherForDay,
   yesterdaySummary,
   type ActionKey,
   type Diary,
   type DiaryRequest,
+  type DiaryScene,
   type Livly,
 } from "./livly";
 import { seedLivlys } from "./seed";
@@ -102,7 +104,15 @@ export const useLivly = create<State>()(
           });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
-          const diary: Diary = { ...data.diary, day: l.day, weather: req.weather, topTraits: top };
+          const scene: DiaryScene | undefined = isDiaryScene(data.diary.scene) ? data.diary.scene : undefined;
+          const diary: Diary = {
+            ...data.diary,
+            day: l.day,
+            weather: req.weather,
+            topTraits: top,
+            scene,
+            sceneCount: scene && scene !== "alone" ? req.actions[scene] : undefined,
+          };
           const cur = get().livlys[activeId];
           set({
             livlys: { ...get().livlys, [activeId]: { ...cur, day: cur.day + 1, diaries: [...cur.diaries, diary] } },
@@ -122,6 +132,24 @@ export const useLivly = create<State>()(
       // v2: 깔끔함·포만도·냄새가 추가되어 이전 저장분과 호환되지 않는다
       name: "livly-diary-v2",
       partialize: (s) => ({ livlys: s.livlys, activeId: s.activeId, gems: s.gems }),
+      // 1: 일지에 그림 장면(scene)이 추가됨. 이미 저장된 시드 일지에는 새 시드의 장면을 채워 넣는다.
+      version: 1,
+      migrate: (persisted, version) => {
+        const state = persisted as Pick<State, "livlys" | "activeId" | "gems">;
+        if (version < 1 && state?.livlys) {
+          const fresh = seedLivlys();
+          for (const l of Object.values(state.livlys)) {
+            for (const d of l.diaries) {
+              const seeded = fresh[l.id]?.diaries.find((x) => x.day === d.day);
+              if (d.source === "seed" && !d.scene && seeded) {
+                d.scene = seeded.scene;
+                d.sceneCount = seeded.sceneCount;
+              }
+            }
+          }
+        }
+        return state;
+      },
     },
   ),
 );

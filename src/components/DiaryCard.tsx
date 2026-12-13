@@ -1,3 +1,4 @@
+import { PICTURE_W, SceneProps } from "./DiaryPicture";
 import { LivlyCharacter } from "./LivlyCharacter";
 import { MOOD_EMOJI, TRAIT_LABEL, type Diary, type Livly } from "@/lib/livly";
 
@@ -34,6 +35,7 @@ export function DiaryCard({
   livly: Pick<Livly, "id" | "name" | "color" | "accent">;
   compact?: boolean;
 }) {
+  const size = compact ? 108 : 150;
   return (
     <article className="gold-frame">
       <div className="gold-inner">
@@ -44,8 +46,12 @@ export function DiaryCard({
           <span className="absolute left-3 top-3 rounded-full bg-white/75 px-2 py-0.5 text-[10px] text-[#b08540]">
             {SOURCE_LABEL[diary.source]}
           </span>
-          <div className="absolute bottom-0 left-1/2 -translate-x-1/2">
-            <LivlyCharacter artId={livly.id} color={livly.color} accent={livly.accent} mood={diary.mood} size={compact ? 108 : 150} bob={false} />
+          {/* 그림일기: 리블리와 그날의 중심 장면 소품을 같은 틀 안에 겹쳐 그린다 */}
+          <div className="absolute inset-y-0 left-1/2 -translate-x-1/2" style={{ width: (size * PICTURE_W) / 150 }}>
+            <div className="absolute bottom-0 left-1/2 flex -translate-x-1/2">
+              <LivlyCharacter artId={livly.id} color={livly.color} accent={livly.accent} mood={diary.mood} size={size} bob={false} />
+            </div>
+            {diary.scene && <SceneProps scene={diary.scene} count={diary.sceneCount} />}
           </div>
           <div className="date-ribbon absolute right-3 top-0">
             <span className="text-[9px] tracking-widest">DAY</span>

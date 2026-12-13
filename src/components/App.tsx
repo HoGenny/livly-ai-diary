@@ -362,8 +362,8 @@ function Game() {
         )}
       </div>
 
-      {/* ── 하단 내비 ───────────────────────── */}
-      <nav className={`relative z-10 flex shrink-0 items-stretch justify-around pb-[max(env(safe-area-inset-bottom),6px)] pt-2 ${sheetOpen && !panel ? "bg-[#6e1414]" : "bg-white shadow-[0_-2px_10px_rgba(0,0,0,0.06)]"}`}>
+      {/* ── 하단 내비: 어느 탭을 눌러도 같은 색을 유지한다 ───────────────────────── */}
+      <nav className={`relative z-10 flex shrink-0 items-stretch justify-around pb-[max(env(safe-area-inset-bottom),6px)] pt-2 bg-[#6e1414] ${sheetOpen && !panel ? "" : "shadow-[0_-2px_10px_rgba(0,0,0,0.18)]"}`}>
         <NavItem label="/돌보기" active={sheetOpen && !panel} onClick={() => { setPanel(null); setSheetOpen((v) => !v); }}>
           <IconCare className="h-7 w-7" />
         </NavItem>

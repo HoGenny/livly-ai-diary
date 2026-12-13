@@ -1,5 +1,5 @@
 // API 키가 없거나 호출이 실패했을 때 쓰는 규칙 기반 일지. 데모가 멈추지 않게 하는 안전장치다.
-import { ACTIONS, TRAIT_LABEL, type ActionKey, type DiaryRequest, type Mood, type TraitKey } from "./livly";
+import { ACTIONS, TRAIT_LABEL, type ActionKey, type DiaryRequest, type DiaryScene, type Mood, type TraitKey } from "./livly";
 
 const pick = <T,>(arr: T[], seed: number) => arr[Math.abs(seed) % arr.length];
 
@@ -99,7 +99,7 @@ const INNER: Record<TraitKey, string[]> = {
   tidy: ["내일도 보송보송하게 해 줘.", "털에 붙은 풀씨, 하나 남았어."],
 };
 
-export function localDiary(req: DiaryRequest): { title: string; body: string; inner: string; mood: Mood } {
+export function localDiary(req: DiaryRequest): { title: string; body: string; inner: string; mood: Mood; scene: DiaryScene } {
   const [t1, t2] = req.topTraits as TraitKey[];
   const n = req.name;
   const seed = req.day * 7 + n.length;
@@ -143,7 +143,12 @@ export function localDiary(req: DiaryRequest): { title: string; body: string; in
     tidy: "보송보송한 하루",
   };
 
+  // 그림 칸의 장면: 가장 많이 한 돌봄 (본문에서 가장 먼저 묘사하는 돌봄과 같다)
+  const mostDone = (Object.entries(req.actions) as [ActionKey, number][]).sort((a, b) => b[1] - a[1])[0]?.[0];
+  const scene: DiaryScene = req.absent || !mostDone ? "alone" : mostDone;
+
   return {
+    scene,
     title: `${req.weather}, ${req.absent ? "혼자 보낸 하루" : titleBy[t1]}`,
     body: lines.slice(0, 7).join(" "),
     inner: pick(INNER[t1], seed),
