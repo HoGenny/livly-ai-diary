@@ -8,6 +8,17 @@ body {
   color: #4a3826;
   font-family: var(--font-body), system-ui, sans-serif;
   background: #1f2b1a;
+  /* 한글은 낱말 중간이 아니라 띄어쓰기에서 줄을 바꾼다 */
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+/* 섬 뒤 하늘: 날씨에 따라 아주 옅게 */
+.scene-sky {
+  background: linear-gradient(#e9f7f3 0%, #f7fcf6 38%, #fffaf0 72%, #fff3e0 100%);
+}
+.scene-sky-grey {
+  background: linear-gradient(#e3ecf2 0%, #f1f5f6 40%, #faf7f1 75%, #f6efe4 100%);
 }
 
 .font-diary {
@@ -85,9 +96,12 @@ body {
   box-shadow: 0 2px 4px rgba(80, 30, 10, 0.25);
   transition: transform 0.1s, background 0.2s;
 }
-.cmd-pill:hover {
-  background: #6e1414;
-  color: #d9a04a;
+/* 터치 화면에서는 누른 뒤에도 hover 색이 남으므로 마우스가 있을 때만 */
+@media (hover: hover) {
+  .cmd-pill:hover {
+    background: #6e1414;
+    color: #d9a04a;
+  }
 }
 .cmd-pill:active {
   transform: scale(0.94);
@@ -206,7 +220,8 @@ body {
   100% { opacity: 0; transform: translateY(-70px) scale(1); }
 }
 
-.twinkle circle {
+.twinkle circle,
+.twinkle path {
   animation: twinkle 2.4s ease-in-out infinite;
 }
 @keyframes twinkle {
@@ -412,3 +427,103 @@ body {
 .twinkle-text { animation: twinkle 1.2s ease-in-out infinite; }
 .toast-in { animation: toastIn 0.25s ease-out; }
 @keyframes toastIn { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+/* ── 살아 있는 느낌을 주는 움직임 (모두 자체 연출) ───────── */
+/* 눈 깜빡임: 4.6초에 한 번, 가끔 두 번 */
+.livly-blink { animation: blink 4.6s infinite; }
+@keyframes blink {
+  0%, 91%, 100% { transform: scaleY(1); }
+  93% { transform: scaleY(0.08); }
+  95% { transform: scaleY(1); }
+  97% { transform: scaleY(0.08); }
+  99% { transform: scaleY(1); }
+}
+
+/* 돌봄별 반응 동작 (0.9초 뒤 다시 평소 움직임으로) */
+.react-nom, .react-shiver, .react-squat, .react-wiggle, .react-hop, .react-tilt, .react-sink {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation-duration: 0.85s;
+  animation-timing-function: ease-in-out;
+}
+.react-nom { animation-name: reactNom; }
+@keyframes reactNom {
+  0%, 100% { transform: scale(1, 1); }
+  20%, 60% { transform: scale(1.05, 0.94); }
+  40%, 80% { transform: scale(0.97, 1.04); }
+}
+.react-shiver { animation-name: reactShiver; }
+@keyframes reactShiver {
+  0%, 100% { transform: translateX(0); }
+  15%, 45%, 75% { transform: translateX(-4px) rotate(-2deg); }
+  30%, 60%, 90% { transform: translateX(4px) rotate(2deg); }
+}
+.react-squat { animation-name: reactSquat; }
+@keyframes reactSquat {
+  0%, 100% { transform: scale(1, 1); }
+  35% { transform: scale(1.1, 0.84); }
+  60% { transform: scale(0.95, 1.08) translateY(-8px); }
+}
+.react-wiggle { animation-name: reactWiggle; }
+@keyframes reactWiggle {
+  0%, 100% { transform: rotate(0); }
+  25%, 65% { transform: rotate(-5deg); }
+  45%, 85% { transform: rotate(5deg); }
+}
+.react-hop { animation-name: reactHop; }
+@keyframes reactHop {
+  0%, 50%, 100% { transform: translateY(0) scale(1, 1); }
+  10%, 60% { transform: translateY(0) scale(1.06, 0.92); }
+  30%, 80% { transform: translateY(-22px) scale(0.97, 1.05); }
+}
+.react-tilt { animation-name: reactTilt; }
+@keyframes reactTilt {
+  0%, 100% { transform: rotate(0); }
+  30%, 70% { transform: rotate(9deg); }
+}
+.react-sink { animation-name: reactSink; }
+@keyframes reactSink {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.04, 0.9); }
+}
+
+/* 하늘 구름: 화면 왼쪽 밖에서 오른쪽 밖으로 */
+.sky-drift { animation: skyDrift linear infinite; }
+@keyframes skyDrift {
+  from { transform: translateX(-90px); }
+  to { transform: translateX(520px); }
+}
+
+/* 나비: 날갯짓 + 화단 위를 맴도는 길 */
+.flutter-wing { transform-box: fill-box; transform-origin: center; animation: flutterWing 0.32s ease-in-out infinite; }
+@keyframes flutterWing { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(0.25); } }
+.flutter-path { animation: flutterPath 7s ease-in-out infinite; }
+@keyframes flutterPath {
+  0%, 100% { transform: translate(0, 0) rotate(-8deg); }
+  25% { transform: translate(22px, -16px) rotate(10deg); }
+  50% { transform: translate(40px, 4px) rotate(-6deg); }
+  75% { transform: translate(14px, -24px) rotate(8deg); }
+}
+
+/* 레벨 업: HUD 링이 한 번 커졌다 돌아온다 */
+.level-up { animation: levelUp 0.8s ease-out 2; border-radius: 9999px; }
+@keyframes levelUp {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(243, 154, 43, 0.7); }
+  50% { transform: scale(1.18); box-shadow: 0 0 0 10px rgba(243, 154, 43, 0); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(243, 154, 43, 0); }
+}
+
+/* 그림일기 소품: 카드가 열린 뒤 살짝 늦게 나타난다 */
+.props-in { animation: propsIn 0.5s ease-out 0.2s both; }
+@keyframes propsIn {
+  from { opacity: 0; transform: translateY(6px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* 움직임 줄이기 설정을 켠 기기에서는 새 연출을 끈다 */
+@media (prefers-reduced-motion: reduce) {
+  .livly-blink, .sky-drift, .flutter-wing, .flutter-path, .level-up, .props-in,
+  .react-nom, .react-shiver, .react-squat, .react-wiggle, .react-hop, .react-tilt, .react-sink {
+    animation: none;
+  }
+}

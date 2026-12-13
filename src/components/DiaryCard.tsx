@@ -77,7 +77,7 @@ export function DiaryCard({
             관찰 대상: {livly.name} · {diary.weather} · 기분 {MOOD_EMOJI[diary.mood]} {diary.mood}
           </p>
           <div className="gold-rule my-2.5" />
-          <p className="text-[13.5px] leading-[1.85] text-[#b0742a]">{diary.body}</p>
+          <p className="text-[13.5px] leading-[1.85] text-[#8f5d22]">{diary.body}</p>
           <p className="mt-3 rounded-full bg-[#fff6e2] px-3 py-1.5 text-[12.5px] text-[#a9702a]">
             💭 “{diary.inner}”
           </p>

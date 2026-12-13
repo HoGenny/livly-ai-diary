@@ -3,7 +3,7 @@
 import { useRef, useState, type PointerEvent } from "react";
 import { LivlyCharacter } from "./LivlyCharacter";
 import { fluffy } from "@/lib/fluffy";
-import type { Livly, Mood } from "@/lib/livly";
+import type { ActionKey, Livly, Mood } from "@/lib/livly";
 
 type Pop = { id: number; emoji: string; x: number };
 export type Point = { x: number; y: number };
@@ -37,7 +37,42 @@ type Props = {
   shower: boolean;
   poops: Poop[];
   onCleanPoop: (id: number) => void;
+  /** 방금 받은 돌봄 (잠깐 반응 동작을 한다). id가 바뀌면 동작을 다시 시작한다 */
+  react?: { id: number; action: ActionKey } | null;
 };
+
+/** 돌봄별 반응 동작 (globals.css의 react-* 애니메이션) */
+const REACT_CLASS: Record<ActionKey, string> = {
+  feed: "react-nom",
+  shower: "react-shiver",
+  poop: "react-squat",
+  pet: "react-wiggle",
+  play: "react-hop",
+  decorate: "react-tilt",
+  nap: "react-sink",
+  park: "react-hop",
+};
+
+/** 하늘에 떠가는 구름 [y, 크기, 한 바퀴 시간(초), 시작 지연(초)] */
+const SKY_CLOUDS: [number, number, number, number][] = [
+  [150, 1, 70, -10],
+  [250, 0.7, 95, -50],
+  [330, 0.85, 80, -30],
+];
+
+function Butterfly({ x, y, color, delay }: { x: number; y: number; color: string; delay: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`} pointerEvents="none">
+      <g className="flutter-path" style={{ animationDelay: `${delay}s` }}>
+        <g className="flutter-wing">
+          <ellipse cx="-5" cy="-2" rx="5.5" ry="7" fill={color} stroke="#fff" strokeWidth="0.8" />
+          <ellipse cx="5" cy="-2" rx="5.5" ry="7" fill={color} stroke="#fff" strokeWidth="0.8" />
+        </g>
+        <rect x="-0.8" y="-6" width="1.6" height="10" rx="0.8" fill="#5a4632" />
+      </g>
+    </g>
+  );
+}
 
 /*
  * 흰 배경 위에 놓인 원형 디오라마 섬.
@@ -92,7 +127,7 @@ function FlowerBed({ x, y, s = 1, flowers }: { x: number; y: number; s?: number;
   );
 }
 
-export function Scene({ livly, mood, weather, bubble, pops, onPostBox, raised = false, pos, onMove, onTapLivly, shower, poops, onCleanPoop }: Props) {
+export function Scene({ livly, mood, weather, bubble, pops, onPostBox, raised = false, pos, onMove, onTapLivly, shower, poops, onCleanPoop, react }: Props) {
   const islandRef = useRef<SVGGElement>(null);
   const drag = useRef<{ sx: number; sy: number; moved: boolean } | null>(null);
   const [held, setHeld] = useState<Point | null>(null);
@@ -134,9 +169,10 @@ export function Scene({ livly, mood, weather, bubble, pops, onPostBox, raised = 
 
   const windy = weather.includes("바람");
   const sunny = weather === "맑음";
+  const grey = weather.includes("비") || weather === "흐림";
 
   return (
-    <div className="absolute inset-0 overflow-hidden bg-white">
+    <div className={`absolute inset-0 overflow-hidden ${weather.includes("비") || weather === "흐림" ? "scene-sky-grey" : "scene-sky"}`}>
       <svg viewBox="0 0 430 800" preserveAspectRatio="xMidYMid meet" className="h-full w-full">
         <defs>
           <radialGradient id="appleGlow">
@@ -189,6 +225,18 @@ export function Scene({ livly, mood, weather, bubble, pops, onPostBox, raised = 
             <feGaussianBlur stdDeviation="6" />
           </filter>
         </defs>
+
+        {/* 하늘에 천천히 떠가는 구름 (섬 뒤) */}
+        <g pointerEvents="none" opacity={grey ? 0.95 : 0.8}>
+          {SKY_CLOUDS.map(([y, s, dur, delay]) => (
+            <g key={y} className="sky-drift" style={{ animationDuration: `${dur}s`, animationDelay: `${delay}s` }}>
+              <g transform={`translate(0 ${y}) scale(${s})`}>
+                <path d={fluffy(0, 0, 46, 16, 11, 4)} fill={grey ? "#dfe6ec" : "#ffffff"} />
+                <path d={fluffy(-12, -8, 22, 11, 8, 3)} fill={grey ? "#eef2f5" : "#ffffff"} />
+              </g>
+            </g>
+          ))}
+        </g>
 
         <g ref={islandRef} style={{ transform: `translate(17px, ${raised ? -70 : 24}px) scale(0.92)`, transition: "transform 0.35s ease" }}>
         {/* 바닥 그림자 */}
@@ -298,8 +346,8 @@ export function Scene({ livly, mood, weather, bubble, pops, onPostBox, raised = 
           onPointerUp={onUp}
           onPointerCancel={onUp}
         >
-          <g className={held ? "dangle" : "livly-bob"}>
-            <LivlyCharacter color={livly.color} accent={livly.accent} mood={shownMood} size={LIVLY} bob={false} />
+          <g key={held ? "held" : (react?.id ?? "idle")} className={held ? "dangle" : react ? REACT_CLASS[react.action] : "livly-bob"}>
+            <LivlyCharacter color={livly.color} accent={livly.accent} mood={shownMood} size={LIVLY} bob={false} blink />
           </g>
         </g>
         {pops.map((p) => (
@@ -319,6 +367,14 @@ export function Scene({ livly, mood, weather, bubble, pops, onPostBox, raised = 
             <path d={fluffy(0, 0, 50, 20, 12, 5)} fill="url(#cloud)" />
             <path d={fluffy(-14, -8, 24, 12, 8, 3)} fill="#fff" opacity="0.8" />
           </g>
+        )}
+
+        {/* 맑은 날에는 화단 위로 나비가 난다 */}
+        {(sunny || weather === "구름 조금") && (
+          <>
+            <Butterfly x={96} y={470} color="#ffd66b" delay={0} />
+            <Butterfly x={352} y={486} color="#ff9fc0" delay={-3.5} />
+          </>
         )}
 
         {/* 날씨는 은은하게만 */}

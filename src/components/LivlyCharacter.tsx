@@ -2,7 +2,7 @@ import { useId } from "react";
 import type { Mood } from "@/lib/livly";
 import { fluffy } from "@/lib/fluffy";
 
-type Props = { color: string; accent: string; mood: Mood; size?: number; bob?: boolean; /** 리블리 id (미사용, 호환용) */ artId?: string };
+type Props = { color: string; accent: string; mood: Mood; size?: number; bob?: boolean; /** 가끔 눈을 깜빡인다 (섬 위의 리블리용) */ blink?: boolean; /** 리블리 id (미사용, 호환용) */ artId?: string };
 
 /** hex 색을 밝게(+) 또는 어둡게(-) */
 function shade(hex: string, amt: number) {
@@ -17,7 +17,7 @@ function shade(hex: string, amt: number) {
 /**
  * 자체 일러스트 리블리. 파스텔 털, 몽글몽글한 외곽, 반짝이는 큰 눈의 작은 정령 동물.
  */
-export function LivlyCharacter({ color, accent, mood, size = 180, bob = true }: Props) {
+export function LivlyCharacter({ color, accent, mood, size = 180, bob = true, blink = false }: Props) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const line = shade(color, -0.42);
   const ink = shade(accent, -0.72);
@@ -54,15 +54,18 @@ export function LivlyCharacter({ color, accent, mood, size = 180, bob = true }: 
             {mood === "시무룩" && (
               <path d={flip ? `M${cx + 11} 85 q-11 -7 -22 2` : `M${cx - 11} 85 q11 -7 22 2`} stroke={ink} strokeWidth="3.2" fill="none" strokeLinecap="round" />
             )}
-            <ellipse cx={cx} cy="104" rx="13" ry="16" fill="#fff" />
-            <ellipse cx={cx} cy="105" rx="12" ry="15" fill={g("iris")} />
-            <ellipse cx={cx} cy="107" rx="5.5" ry="7.5" fill={ink} opacity="0.85" />
-            {/* 윗눈꺼풀 */}
-            <path d={`M${cx - 12.5} 98 Q${cx} 86 ${cx + 12.5} 98`} stroke={ink} strokeWidth="2.4" fill="none" strokeLinecap="round" />
-            {/* 반짝임 */}
-            <ellipse cx={cx + 4} cy="98" rx="4.6" ry="5.6" fill="#fff" />
-            <circle cx={cx - 5} cy="112" r="2.4" fill="#fff" opacity="0.9" />
-            <circle cx={cx + 6} cy="113" r="1.3" fill="#fff" opacity="0.8" />
+            {/* 눈 전체를 한 묶음으로 두고, 깜빡일 때 세로로 접는다 */}
+            <g className={blink ? "livly-blink" : undefined} style={{ transformOrigin: `${cx}px 106px` }}>
+              <ellipse cx={cx} cy="104" rx="13" ry="16" fill="#fff" />
+              <ellipse cx={cx} cy="105" rx="12" ry="15" fill={g("iris")} />
+              <ellipse cx={cx} cy="107" rx="5.5" ry="7.5" fill={ink} opacity="0.85" />
+              {/* 윗눈꺼풀 */}
+              <path d={`M${cx - 12.5} 98 Q${cx} 86 ${cx + 12.5} 98`} stroke={ink} strokeWidth="2.4" fill="none" strokeLinecap="round" />
+              {/* 반짝임 */}
+              <ellipse cx={cx + 4} cy="98" rx="4.6" ry="5.6" fill="#fff" />
+              <circle cx={cx - 5} cy="112" r="2.4" fill="#fff" opacity="0.9" />
+              <circle cx={cx + 6} cy="113" r="1.3" fill="#fff" opacity="0.8" />
+            </g>
           </>
         );
       }

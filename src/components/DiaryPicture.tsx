@@ -229,7 +229,7 @@ export function SceneProps({ scene, count = 1 }: { scene: DiaryScene; count?: nu
     <svg
       viewBox={`0 0 ${PICTURE_W} ${PICTURE_H}`}
       preserveAspectRatio="xMidYMax meet"
-      className="pointer-events-none absolute inset-0 h-full w-full"
+      className="props-in pointer-events-none absolute inset-0 h-full w-full"
       role="img"
       aria-label={SCENE_LABEL[scene]}
     >

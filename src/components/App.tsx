@@ -11,6 +11,7 @@ import {
   ACTION_KEYS,
   ACTIONS,
   BUBBLE,
+  EXP_PER_LEVEL,
   PARK_GUESTS,
   TRAIT_KEYS,
   TRAIT_LABEL,
@@ -95,6 +96,8 @@ function Game() {
   const [posMap, setPosMap] = useState<Record<string, Point>>({});
   const [poopMap, setPoopMap] = useState<Record<string, Poop[]>>({});
   const [shower, setShower] = useState(false);
+  const [react, setReact] = useState<{ id: number; action: ActionKey } | null>(null);
+  const [levelFx, setLevelFx] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const [extraPills, setExtraPills] = useState(false);
@@ -151,6 +154,16 @@ function Game() {
       return;
     }
     pop(ACTIONS[action].emoji);
+    // 돌봄을 받으면 리블리가 잠깐 반응 동작을 한다
+    const reactId = ++popSeq.current;
+    setReact({ id: reactId, action });
+    setTimeout(() => setReact((r) => (r?.id === reactId ? null : r)), 900);
+    // 경험치가 레벨 경계를 넘으면 레벨 업 연출
+    if (Math.floor((status.exp + ACTIONS[action].exp) / EXP_PER_LEVEL) > Math.floor(status.exp / EXP_PER_LEVEL)) {
+      setTimeout(() => pop(`⭐Lv.${status.level + 1}`), 350);
+      setLevelFx(true);
+      setTimeout(() => setLevelFx(false), 1600);
+    }
     if (meet) {
       const n = meet.shared.length;
       const who = `${meet.name}${josa(meet.name, "이랑", "랑")}`;
@@ -217,7 +230,7 @@ function Game() {
   return (
     <>
       {/* ── 상단 소식 띠 ─────────────────────── */}
-      <div className="relative z-20 h-7 shrink-0 overflow-hidden bg-[#5a5a5a] text-[13px] leading-7 text-white">
+      <div className="relative z-20 h-7 shrink-0 overflow-hidden bg-[#4a1f17] text-[12.5px] leading-7 text-[#f3dfb8]">
         <p className="ticker whitespace-nowrap">
           관찰 연구소 소식: 하루를 마감하면 AI가 {livly.name}의 관찰일지를 써 줘요. 돌봄 방식에 따라 성격이 달라지니 매일 들러 주세요!
         </p>
@@ -239,6 +252,7 @@ function Game() {
           shower={shower}
           poops={poops}
           onCleanPoop={onCleanPoop}
+          react={react}
         />
 
         {/* 안내 상자 (튜토리얼 대화창 모양) */}
@@ -252,17 +266,15 @@ function Game() {
         {/* 상단 HUD */}
         <div className="absolute inset-x-0 top-0 flex items-start gap-2 px-3 pt-3">
           <button onClick={() => setPanel("livly")} className="hud-pill flex shrink-0 items-center gap-2 py-1 pl-1 pr-3">
-            <LvRing level={status.level} progress={status.expPct / 100} />
+            <div className={levelFx ? "level-up" : undefined}>
+              <LvRing level={status.level} progress={status.expPct / 100} />
+            </div>
             <div className="text-left">
               <p className="font-game text-[15px] leading-tight text-[#5a4632]">{livly.name}</p>
-              <div className="mt-0.5 flex h-[15px] w-[104px] items-center sm:w-[120px] overflow-hidden rounded-full bg-[#f1e6d2] text-[10px]">
-                <div
-                  className="bar-fill flex h-full items-center pl-2 text-white"
-                  style={{ width: `${Math.max(28, traits[top[0]])}%` }}
-                >
-                  {TRAIT_LABEL[top[0]]}
-                </div>
-                <span className="ml-auto pr-2 text-[#8a6b45]">{traits[top[0]]}/100</span>
+              <div className="relative mt-0.5 h-[16px] w-[104px] overflow-hidden rounded-full bg-[#f1e6d2] text-[10px] leading-[16px] sm:w-[120px]">
+                <div className="bar-fill absolute inset-y-0 left-0 transition-all duration-500" style={{ width: `${Math.max(42, traits[top[0]])}%` }} />
+                <span className="absolute left-2 font-bold text-white">{TRAIT_LABEL[top[0]]}</span>
+                <span className="absolute right-2 text-[#6b4a22]">{traits[top[0]]}</span>
               </div>
             </div>
           </button>
@@ -361,7 +373,11 @@ function Game() {
             <div className="mt-2.5 flex items-center gap-2">
               <div className="no-scrollbar flex min-h-[26px] flex-1 items-center gap-1 overflow-x-auto">
                 {todayLogs.length === 0 ? (
-                  <span className="text-[11px] leading-tight text-[#d9a04a]/80">오늘 돌봄 {todayLogs.length}/{DAILY_GOAL} · 없이 마감하면 미접속</span>
+                  <span className="text-[11px] leading-tight text-[#d9a04a]/80">
+                    오늘 돌봄 {todayLogs.length}/{DAILY_GOAL}
+                    <br />
+                    돌봄 없이 마감하면 미접속
+                  </span>
                 ) : (
                   <>
                     {todayLogs.map((l, i) => (
@@ -401,7 +417,7 @@ function Game() {
         <NavItem label="/비교" active={panel === "compare"} onClick={() => setPanel("compare")}>
           <IconScale className="h-7 w-7" />
         </NavItem>
-        <NavItem label="" active={panel === "menu"} onClick={() => setPanel("menu")}>
+        <NavItem label="/메뉴" active={panel === "menu"} onClick={() => setPanel("menu")}>
           <IconGrid className="h-7 w-7" />
         </NavItem>
       </nav>
@@ -473,10 +489,13 @@ function StatBar({ label, value, warn }: { label: string; value: number; warn?: 
   return (
     <div className="flex items-center gap-2 text-[12px]">
       <span className="w-[42px] shrink-0 text-[#d9a04a]">{label}:</span>
-      <div className="relative h-[16px] flex-1 overflow-hidden rounded-[3px] bg-[#f3e6d0]">
-        <div className={`h-full transition-all duration-500 ${warn ? "bg-[#e0362b]" : "bg-[#ee6418]"}`} style={{ width: `${value}%` }} />
-        <span className="absolute inset-0 flex items-center justify-center text-[10px] text-[#7a3a10]">{value}%</span>
+      <div className="h-[10px] flex-1 overflow-hidden rounded-full bg-[#f3e6d0]/90">
+        <div
+          className={`h-full rounded-full transition-all duration-500 ${warn ? "bg-[#e0362b]" : "bg-gradient-to-r from-[#f7a23c] to-[#ee6418]"}`}
+          style={{ width: `${value}%` }}
+        />
       </div>
+      <span className={`w-[30px] shrink-0 text-right text-[11px] tabular-nums ${warn ? "text-[#ff9b8f]" : "text-[#f3dfb8]"}`}>{value}%</span>
     </div>
   );
 }
